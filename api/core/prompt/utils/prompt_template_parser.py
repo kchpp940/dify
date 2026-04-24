@@ -7,6 +7,14 @@ WITH_VARIABLE_TMPL_REGEX = re.compile(
 )
 
 
+class TemplateVariableNotFoundError(Exception):
+    """Exception raised when a template variable is not found in the inputs."""
+
+    def __init__(self, variable_name: str):
+        self.variable_name = variable_name
+        super().__init__(f"Template variable '{{{{{variable_name}}}}}' not found in inputs")
+
+
 class PromptTemplateParser:
     """
     Rules:
@@ -29,10 +37,20 @@ class PromptTemplateParser:
         # Regular expression to match the template rules
         return re.findall(self.regex, self.template)
 
-    def format(self, inputs: Mapping[str, str], remove_template_variables: bool = True) -> str:
+    def format(
+        self,
+        inputs: Mapping[str, str],
+        remove_template_variables: bool = True,
+        strict: bool = False,
+    ) -> str:
         def replacer(match):
             key = match.group(1)
-            value = inputs.get(key, match.group(0))  # return original matched string if key not found
+            if key not in inputs:
+                if strict:
+                    raise TemplateVariableNotFoundError(key)
+                value = match.group(0)
+            else:
+                value = inputs[key]
 
             if remove_template_variables and isinstance(value, str):
                 return PromptTemplateParser.remove_template_variables(value, self.with_variable_tmpl)

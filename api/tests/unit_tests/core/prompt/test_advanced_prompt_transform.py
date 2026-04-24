@@ -8,7 +8,10 @@ from core.app.app_config.entities import ModelConfigEntity
 from core.memory.token_buffer_memory import TokenBufferMemory
 from core.prompt.advanced_prompt_transform import AdvancedPromptTransform
 from core.prompt.entities.advanced_prompt_entities import ChatModelMessage, CompletionModelPromptTemplate, MemoryConfig
-from core.prompt.utils.prompt_template_parser import PromptTemplateParser
+from core.prompt.utils.prompt_template_parser import (
+    PromptTemplateParser,
+    TemplateVariableNotFoundError,
+)
 from graphon.file import File, FileTransferMethod, FileType
 from graphon.model_runtime.entities.message_entities import (
     AssistantPromptMessage,
@@ -516,3 +519,128 @@ def test_set_context_query_histories_variable_helpers():
         )["#histories#"]
         == ""
     )
+
+
+class TestTemplateVariableNotFoundErrorInWorkflow:
+    def test_chat_model_with_variable_tmpl_raises_error_for_missing_variable(self):
+        transform = AdvancedPromptTransform(with_variable_tmpl=True)
+        model_config_mock = MagicMock(spec=ModelConfigEntity)
+        prompt_template = [
+            ChatModelMessage(
+                text="Hello {{#node.name#}} and {{#node.missing#}}",
+                role=PromptMessageRole.USER,
+                edition_type="basic",
+            )
+        ]
+
+        with pytest.raises(TemplateVariableNotFoundError) as exc_info:
+            transform._get_chat_model_prompt_messages(
+                prompt_template=prompt_template,
+                inputs={"#node.name#": "John"},
+                query=None,
+                files=[],
+                context=None,
+                memory_config=None,
+                memory=None,
+                model_config=model_config_mock,
+            )
+
+        assert exc_info.value.variable_name == "#node.missing#"
+        assert "#node.missing#" in str(exc_info.value)
+
+    def test_chat_model_with_variable_tmpl_allows_context_variable(self):
+        transform = AdvancedPromptTransform(with_variable_tmpl=True)
+        model_config_mock = MagicMock(spec=ModelConfigEntity)
+        prompt_template = [
+            ChatModelMessage(
+                text="Context: {{#context#}}, Name: {{#node.name#}}",
+                role=PromptMessageRole.SYSTEM,
+                edition_type="basic",
+            )
+        ]
+
+        messages = transform._get_chat_model_prompt_messages(
+            prompt_template=prompt_template,
+            inputs={"#node.name#": "John"},
+            query=None,
+            files=[],
+            context="test context",
+            memory_config=None,
+            memory=None,
+            model_config=model_config_mock,
+        )
+
+        assert len(messages) == 1
+        assert messages[0].content == "Context: test context, Name: John"
+
+    def test_completion_model_raises_error_for_missing_variable(self):
+        transform = AdvancedPromptTransform()
+        model_config_mock = MagicMock(spec=ModelConfigEntity)
+        prompt_template = "Hello {{name}}, you are {{age}} years old."
+        prompt_template_config = CompletionModelPromptTemplate(text=prompt_template, edition_type="basic")
+
+        with pytest.raises(TemplateVariableNotFoundError) as exc_info:
+            transform._get_completion_model_prompt_messages(
+                prompt_template=prompt_template_config,
+                inputs={"name": "John"},
+                query=None,
+                files=[],
+                context=None,
+                memory_config=None,
+                memory=None,
+                model_config=model_config_mock,
+            )
+
+        assert exc_info.value.variable_name == "age"
+        assert "age" in str(exc_info.value)
+
+    def test_chat_model_without_variable_tmpl_raises_error_for_missing_variable(self):
+        transform = AdvancedPromptTransform()
+        model_config_mock = MagicMock(spec=ModelConfigEntity)
+        prompt_template = [
+            ChatModelMessage(
+                text="Hello {{name}}, you are {{age}} years old.",
+                role=PromptMessageRole.USER,
+                edition_type="basic",
+            )
+        ]
+
+        with pytest.raises(TemplateVariableNotFoundError) as exc_info:
+            transform._get_chat_model_prompt_messages(
+                prompt_template=prompt_template,
+                inputs={"name": "John"},
+                query=None,
+                files=[],
+                context=None,
+                memory_config=None,
+                memory=None,
+                model_config=model_config_mock,
+            )
+
+        assert exc_info.value.variable_name == "age"
+        assert "age" in str(exc_info.value)
+
+    def test_chat_model_with_variable_tmpl_succeeds_with_all_variables(self):
+        transform = AdvancedPromptTransform(with_variable_tmpl=True)
+        model_config_mock = MagicMock(spec=ModelConfigEntity)
+        prompt_template = [
+            ChatModelMessage(
+                text="Hello {{#node.name#}}, you are {{#node.age#}} years old.",
+                role=PromptMessageRole.USER,
+                edition_type="basic",
+            )
+        ]
+
+        messages = transform._get_chat_model_prompt_messages(
+            prompt_template=prompt_template,
+            inputs={"#node.name#": "John", "#node.age#": "30"},
+            query=None,
+            files=[],
+            context=None,
+            memory_config=None,
+            memory=None,
+            model_config=model_config_mock,
+        )
+
+        assert len(messages) == 1
+        assert messages[0].content == "Hello John, you are 30 years old."

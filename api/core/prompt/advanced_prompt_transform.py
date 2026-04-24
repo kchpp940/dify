@@ -7,7 +7,10 @@ from core.memory.token_buffer_memory import TokenBufferMemory
 from core.model_manager import ModelInstance
 from core.prompt.entities.advanced_prompt_entities import ChatModelMessage, CompletionModelPromptTemplate, MemoryConfig
 from core.prompt.prompt_transform import PromptTransform
-from core.prompt.utils.prompt_template_parser import PromptTemplateParser
+from core.prompt.utils.prompt_template_parser import (
+    PromptTemplateParser,
+    TemplateVariableNotFoundError,
+)
 from graphon.file import File, file_manager
 from graphon.model_runtime.entities import (
     AssistantPromptMessage,
@@ -121,7 +124,7 @@ class AdvancedPromptTransform(PromptTransform):
             if query:
                 prompt_inputs = self._set_query_variable(query, parser, prompt_inputs)
 
-            prompt = parser.format(prompt_inputs)
+            prompt = parser.format(prompt_inputs, strict=True)
         else:
             prompt = raw_prompt
             prompt_inputs = inputs
@@ -164,6 +167,11 @@ class AdvancedPromptTransform(PromptTransform):
 
             if prompt_item.edition_type == "basic" or not prompt_item.edition_type:
                 if self.with_variable_tmpl:
+                    parser = PromptTemplateParser(template=raw_prompt, with_variable_tmpl=True)
+                    for key in parser.variable_keys:
+                        if key not in inputs and key != "#context#":
+                            raise TemplateVariableNotFoundError(key)
+
                     vp = VariablePool.empty()
                     for k, v in inputs.items():
                         if k.startswith("#"):
@@ -176,7 +184,7 @@ class AdvancedPromptTransform(PromptTransform):
                     prompt_inputs = self._set_context_variable(
                         context=context, parser=parser, prompt_inputs=prompt_inputs
                     )
-                    prompt = parser.format(prompt_inputs)
+                    prompt = parser.format(prompt_inputs, strict=True)
             elif prompt_item.edition_type == "jinja2":
                 prompt = raw_prompt
                 prompt_inputs = inputs
@@ -200,7 +208,7 @@ class AdvancedPromptTransform(PromptTransform):
 
             prompt_inputs = self._set_context_variable(context, parser, prompt_inputs)
 
-            query = parser.format(prompt_inputs)
+            query = parser.format(prompt_inputs, strict=True)
 
         prompt_message_contents: list[PromptMessageContentUnionTypes] = []
         if memory and memory_config:
@@ -296,7 +304,7 @@ class AdvancedPromptTransform(PromptTransform):
                 inputs = {"#histories#": "", **prompt_inputs}
                 parser = PromptTemplateParser(template=raw_prompt, with_variable_tmpl=self.with_variable_tmpl)
                 prompt_inputs = {k: inputs[k] for k in parser.variable_keys if k in inputs}
-                tmp_human_message = UserPromptMessage(content=parser.format(prompt_inputs))
+                tmp_human_message = UserPromptMessage(content=parser.format(prompt_inputs, strict=True))
 
                 rest_tokens = self._calculate_rest_token(
                     [tmp_human_message],
