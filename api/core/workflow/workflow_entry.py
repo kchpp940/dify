@@ -24,6 +24,7 @@ from core.workflow.system_variables import (
 )
 from core.workflow.variable_pool_initializer import add_node_inputs_to_pool, add_variables_to_pool
 from core.workflow.variable_prefixes import ENVIRONMENT_VARIABLE_NODE_ID
+from core.workflow.variable_snapshot import append_variable_snapshot_to_error
 from extensions.otel.runtime import is_instrument_flag_enabled
 from factories import file_factory
 from graphon.entities import GraphInitParams
@@ -334,7 +335,12 @@ class WorkflowEntry:
                 node.node_type,
                 node.version(),
             )
-            raise WorkflowNodeRunFailedError(node=node, err_msg=str(e))
+            error_message = append_variable_snapshot_to_error(
+                error_message=str(e),
+                variable_pool=node.graph_runtime_state.variable_pool,
+                node_id=node.id,
+            )
+            raise WorkflowNodeRunFailedError(node=node, err_msg=error_message)
         return node, generator
 
     @staticmethod
@@ -474,7 +480,12 @@ class WorkflowEntry:
                 node.node_type,
                 node.version(),
             )
-            raise WorkflowNodeRunFailedError(node=node, err_msg=str(e))
+            error_message = append_variable_snapshot_to_error(
+                error_message=str(e),
+                variable_pool=node.graph_runtime_state.variable_pool,
+                node_id=node.id,
+            )
+            raise WorkflowNodeRunFailedError(node=node, err_msg=error_message)
 
     @staticmethod
     def handle_special_values(value: Mapping[str, Any] | None) -> Mapping[str, Any] | None:
