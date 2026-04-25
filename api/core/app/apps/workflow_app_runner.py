@@ -46,6 +46,7 @@ from core.workflow.system_variables import (
     inject_default_system_variable_mappings,
     preload_node_creation_variables,
 )
+from core.workflow.node_error_handler import safe_get_error_message
 from core.workflow.variable_pool_initializer import add_variables_to_pool
 from core.workflow.workflow_entry import WorkflowEntry
 from core.workflow.workflow_run_outputs import project_node_outputs_for_workflow_run
@@ -528,7 +529,7 @@ class WorkflowBasedAppRunner:
                     inputs=event.node_run_result.inputs,
                     process_data=event.node_run_result.process_data,
                     outputs=outputs,
-                    error=event.node_run_result.error or "Unknown error",
+                    error=safe_get_error_message(event),
                     execution_metadata=event.node_run_result.metadata,
                     in_iteration_id=event.in_iteration_id,
                     in_loop_id=event.in_loop_id,
@@ -550,7 +551,7 @@ class WorkflowBasedAppRunner:
                     inputs=event.node_run_result.inputs,
                     process_data=event.node_run_result.process_data,
                     outputs=outputs,
-                    error=event.node_run_result.error or "Unknown error",
+                    error=safe_get_error_message(event),
                     execution_metadata=event.node_run_result.metadata,
                     in_iteration_id=event.in_iteration_id,
                     in_loop_id=event.in_loop_id,

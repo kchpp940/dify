@@ -22,14 +22,13 @@ from core.workflow.system_variables import (
     inject_default_system_variable_mappings,
     preload_node_creation_variables,
 )
+from core.workflow.node_error_handler import build_node_run_failed_error
 from core.workflow.variable_pool_initializer import add_node_inputs_to_pool, add_variables_to_pool
 from core.workflow.variable_prefixes import ENVIRONMENT_VARIABLE_NODE_ID
-from core.workflow.variable_snapshot import append_variable_snapshot_to_error
 from extensions.otel.runtime import is_instrument_flag_enabled
 from factories import file_factory
 from graphon.entities import GraphInitParams
 from graphon.entities.graph_config import NodeConfigDictAdapter
-from graphon.errors import WorkflowNodeRunFailedError
 from graphon.file import File
 from graphon.graph import Graph
 from graphon.graph_engine import GraphEngine, GraphEngineConfig
@@ -335,12 +334,12 @@ class WorkflowEntry:
                 node.node_type,
                 node.version(),
             )
-            error_message = append_variable_snapshot_to_error(
-                error_message=str(e),
+            raise build_node_run_failed_error(
+                node=node,
+                exception=e,
                 variable_pool=node.graph_runtime_state.variable_pool,
                 node_id=node.id,
-            )
-            raise WorkflowNodeRunFailedError(node=node, err_msg=error_message)
+            ) from e
         return node, generator
 
     @staticmethod
@@ -480,12 +479,12 @@ class WorkflowEntry:
                 node.node_type,
                 node.version(),
             )
-            error_message = append_variable_snapshot_to_error(
-                error_message=str(e),
+            raise build_node_run_failed_error(
+                node=node,
+                exception=e,
                 variable_pool=node.graph_runtime_state.variable_pool,
                 node_id=node.id,
-            )
-            raise WorkflowNodeRunFailedError(node=node, err_msg=error_message)
+            ) from e
 
     @staticmethod
     def handle_special_values(value: Mapping[str, Any] | None) -> Mapping[str, Any] | None:
